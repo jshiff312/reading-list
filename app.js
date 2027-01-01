@@ -1,12 +1,19 @@
 (() => {
   'use strict';
   const KEY = 'readingChecklistDone';
-  const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const toDate = (iso) => new Date(iso + 'T12:00:00');
+  const dayName = (iso) => toDate(iso).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  // Weeks run Monday to Sunday and are named by their Monday.
+  function weekOf(iso) {
+    const d = toDate(iso);
+    d.setDate(d.getDate() - (d.getDay() + 6) % 7);
+    return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+  }
   const $ = (id) => document.getElementById(id);
   const weekEl = $('week'), dayEl = $('day'), bookEl = $('book'), doneEl = $('done');
 
-  const idOf = (r) => [r.week, r.day, r.title, r.pages].join('|');
-  const sorted = [...READINGS].sort((a, b) => a.week - b.week || DAYS.indexOf(a.day) - DAYS.indexOf(b.day));
+  const idOf = (r) => [r.date, r.title, r.pages].join('|');
+  const sorted = [...READINGS].sort((a, b) => a.date.localeCompare(b.date));
 
   // Checkmarks are saved only in this browser.
   let done = load();
@@ -33,9 +40,9 @@
 
   function render() {
     // Day and book menus only offer what exists in the choices above them.
-    const inWeek = sorted.filter((r) => !weekEl.value || String(r.week) === weekEl.value);
-    fill(dayEl, 'All days', DAYS.filter((d) => inWeek.some((r) => r.day === d)));
-    const inDay = inWeek.filter((r) => !dayEl.value || r.day === dayEl.value);
+    const inWeek = sorted.filter((r) => !weekEl.value || weekOf(r.date) === weekEl.value);
+    fill(dayEl, 'All days', unique(inWeek.map((r) => r.date)), dayName);
+    const inDay = inWeek.filter((r) => !dayEl.value || r.date === dayEl.value);
     fill(bookEl, dayEl.value ? 'All books for this day' : 'All books', unique(inDay.map((r) => r.title)).sort());
 
     const chosen = inDay.filter((r) => !bookEl.value || r.title === bookEl.value);
@@ -45,7 +52,7 @@
     results.replaceChildren();
     let heading = '';
     for (const r of shown) {
-      const group = `Week ${r.week}, ${r.day}`;
+      const group = dayName(r.date);
       if (group !== heading) { heading = group; results.append(el('h2', '', group)); }
 
       const id = idOf(r);
@@ -73,7 +80,7 @@
     $('progress').textContent = `${total} of ${sorted.length} readings finished`;
   }
 
-  fill(weekEl, 'All weeks', unique(sorted.map((r) => r.week)), (w) => `Week ${w}`);
+  fill(weekEl, 'All weeks', unique(sorted.map((r) => weekOf(r.date))), (w) => `Week of ${toDate(w).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`);
   for (const s of [weekEl, dayEl, bookEl, doneEl]) s.addEventListener('change', render);
   $('clear').addEventListener('click', () => {
     for (const s of [weekEl, dayEl, bookEl, doneEl]) s.value = '';
